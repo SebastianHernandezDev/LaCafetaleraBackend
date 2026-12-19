@@ -1,71 +1,59 @@
 package com.LaCafetalera.API_REST.controllers;
 
-import com.LaCafetalera.API_REST.DTO.CategoriaDTO;
-import com.LaCafetalera.API_REST.models.Categoria;
+import com.LaCafetalera.API_REST.DTO.CategoriaRequest;
+import com.LaCafetalera.API_REST.DTO.CategoriaResponse;
 import com.LaCafetalera.API_REST.services.ICategoriaService;
-import org.springframework.beans.factory.annotation.Autowired;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+@Tag(name = "Categorias")
 @RestController
 @RequestMapping("/categorias")
 public class CategoriaController {
 
-    @Autowired
-    private ICategoriaService categoriaService;
+    private final ICategoriaService categoriaService;
 
+    public CategoriaController(ICategoriaService categoriaService) {
+        this.categoriaService = categoriaService;
+    }
 
+    @Operation(summary = "Listar categorias (publico)")
+    @SecurityRequirements
     @GetMapping
-    public ResponseEntity<List<Categoria>> getAll() {
-        List<Categoria> categorias = categoriaService.getAll();
-        return ResponseEntity.ok(categorias);
+    public List<CategoriaResponse> getAll() {
+        return categoriaService.getAll();
     }
 
-
+    @Operation(summary = "Obtener una categoria (publico)")
+    @SecurityRequirements
     @GetMapping("/{id}")
-    public ResponseEntity<Categoria> getById(@PathVariable Long id) {
-        return categoriaService.getById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public CategoriaResponse getById(@PathVariable Long id) {
+        return categoriaService.getById(id);
     }
 
-
+    @Operation(summary = "Crear categoria (ADMIN)")
     @PostMapping
-    public ResponseEntity<Categoria> save(@RequestBody CategoriaDTO categoriaDTO) {
-
-        Categoria categoria = new Categoria(categoriaDTO.getNombre());
-        Categoria nuevaCategoria = categoriaService.save(categoria);
-        return ResponseEntity.ok(nuevaCategoria);
+    public ResponseEntity<CategoriaResponse> create(@Valid @RequestBody CategoriaRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(categoriaService.create(request));
     }
 
-
+    @Operation(summary = "Actualizar categoria (ADMIN)")
     @PutMapping("/{id}")
-    public ResponseEntity<Categoria> update(@PathVariable Long id, @RequestBody CategoriaDTO categoriaDTO) {
-        try {
-
-            Categoria categoriaExistente = categoriaService.getById(id)
-                    .orElseThrow(() -> new RuntimeException("Categoría no encontrada"));
-
-
-            categoriaExistente.setNombreCategoria(categoriaDTO.getNombre());
-
-            Categoria actualizada = categoriaService.save(categoriaExistente);
-            return ResponseEntity.ok(actualizada);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+    public CategoriaResponse update(@PathVariable Long id, @Valid @RequestBody CategoriaRequest request) {
+        return categoriaService.update(id, request);
     }
 
-
+    @Operation(summary = "Eliminar categoria sin productos activos (ADMIN)")
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteById(@PathVariable Long id) {
-        try {
-            categoriaService.deleteById(id);
-            return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        categoriaService.deleteById(id);
+        return ResponseEntity.noContent().build();
     }
 }

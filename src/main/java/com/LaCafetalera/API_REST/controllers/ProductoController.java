@@ -1,97 +1,59 @@
 package com.LaCafetalera.API_REST.controllers;
 
-import com.LaCafetalera.API_REST.DTO.ProductoDTO;
-import com.LaCafetalera.API_REST.models.Categoria;
-import com.LaCafetalera.API_REST.models.Producto;
-import com.LaCafetalera.API_REST.services.ICategoriaService;
+import com.LaCafetalera.API_REST.DTO.ProductoRequest;
+import com.LaCafetalera.API_REST.DTO.ProductoResponse;
 import com.LaCafetalera.API_REST.services.IProductoService;
-import org.springframework.beans.factory.annotation.Autowired;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-@CrossOrigin(origins = "*")
+@Tag(name = "Productos")
 @RestController
 @RequestMapping("/productos")
 public class ProductoController {
 
-    @Autowired
-    private IProductoService productoService;
+    private final IProductoService productoService;
 
+    public ProductoController(IProductoService productoService) {
+        this.productoService = productoService;
+    }
 
+    @Operation(summary = "Listar productos activos (publico)")
+    @SecurityRequirements
     @GetMapping
-    public ResponseEntity<List<Producto>> getAll() {
-        List<Producto> productos = productoService.getAll();
-        return ResponseEntity.ok(productos);
+    public List<ProductoResponse> getAll() {
+        return productoService.getAll();
     }
 
-
+    @Operation(summary = "Obtener un producto (publico)")
+    @SecurityRequirements
     @GetMapping("/{id}")
-    public ResponseEntity<Producto> getById(@PathVariable Long id) {
-        return productoService.getById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public ProductoResponse getById(@PathVariable Long id) {
+        return productoService.getById(id);
     }
 
-
-    @Autowired
-    private ICategoriaService categoriaService;
-
+    @Operation(summary = "Crear producto (ADMIN)")
     @PostMapping
-    public ResponseEntity<Producto> save(@RequestBody ProductoDTO productoDTO) {
-        // Buscar la categoría por ID
-        Categoria categoria = categoriaService.getById(productoDTO.getIdCategoria())
-                .orElseThrow(() -> new RuntimeException("Categoría no encontrada"));
-
-        // Convertir DTO a entidad
-        Producto producto = new Producto(
-                productoDTO.getNombre(),
-                productoDTO.getPrecioUnitario(),
-                productoDTO.getStock(),
-                productoDTO.getDescripcion(),
-                productoDTO.getImagen(),
-                categoria
-        );
-
-        Producto nuevoProducto = productoService.save(producto);
-        return ResponseEntity.ok(nuevoProducto);
+    public ResponseEntity<ProductoResponse> create(@Valid @RequestBody ProductoRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(productoService.create(request));
     }
 
+    @Operation(summary = "Actualizar producto (ADMIN)")
     @PutMapping("/{id}")
-    public ResponseEntity<Producto> update(@PathVariable Long id, @RequestBody ProductoDTO productoDTO) {
-        try {
-            // Buscar producto existente
-            Producto productoExistente = productoService.getById(id)
-                    .orElseThrow(() -> new RuntimeException("Producto no encontrado"));
-
-            // Buscar categoría
-            Categoria categoria = categoriaService.getById(productoDTO.getIdCategoria())
-                    .orElseThrow(() -> new RuntimeException("Categoría no encontrada"));
-
-            // Actualizar campos
-            productoExistente.setNombre(productoDTO.getNombre());
-            productoExistente.setCategoria(categoria);
-            productoExistente.setPrecioUnitario(productoDTO.getPrecioUnitario());
-            productoExistente.setStock(productoDTO.getStock());
-            productoExistente.setDescripcion(productoDTO.getDescripcion());
-            productoExistente.setImagen(productoDTO.getImagen());
-
-            Producto actualizado = productoService.save(productoExistente);
-            return ResponseEntity.ok(actualizado);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+    public ProductoResponse update(@PathVariable Long id, @Valid @RequestBody ProductoRequest request) {
+        return productoService.update(id, request);
     }
 
-
+    @Operation(summary = "Eliminar producto (ADMIN). Si tiene ventas se aplica borrado logico")
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteById(@PathVariable Long id) {
-        try {
-            productoService.deleteById(id);
-            return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<Void> delete(@PathVariable Long id) {
+        productoService.deleteById(id);
+        return ResponseEntity.noContent().build();
     }
 }

@@ -1,84 +1,98 @@
 package com.LaCafetalera.API_REST.services;
 
+import com.LaCafetalera.API_REST.DTO.RegisterRequest;
+import com.LaCafetalera.API_REST.DTO.UsuarioResponse;
+import com.LaCafetalera.API_REST.exceptions.BusinessException;
+import com.LaCafetalera.API_REST.exceptions.ResourceNotFoundException;
+import com.LaCafetalera.API_REST.models.Rol;
 import com.LaCafetalera.API_REST.models.Usuario;
 import com.LaCafetalera.API_REST.repositories.IUsuarioRepository;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
-import org.springframework.security.core.userdetails.UsernameNotFoundException;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.data.domain.Sort;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
 
 @Service
 @Transactional
-public class UsuarioService implements IUsuarioService, UserDetailsService {
+public class UsuarioService implements IUsuarioService {
 
-    @Autowired
-    private IUsuarioRepository usuarioRepository;
+    private final IUsuarioRepository usuarioRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    @Autowired
-    private BCryptPasswordEncoder passwordEncoder;
-
-    @Override
-    @Transactional(readOnly = true)
-    public List<Usuario> getAll() {
-        return usuarioRepository.findAll();
+    public UsuarioService(IUsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder) {
+        this.usuarioRepository = usuarioRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<Usuario> getById(Long id) {
-        return usuarioRepository.findById(id);
+    public List<UsuarioResponse> getAll() {
+        return usuarioRepository.findAll(Sort.by("idUsuario")).stream()
+                .map(UsuarioResponse::from)
+                .toList();
     }
 
     @Override
-    public Usuario save(Usuario usuario) {
-        usuario.setContrasena(passwordEncoder.encode(usuario.getContrasena()));
-        return usuarioRepository.save(usuario);
+    @Transactional(readOnly = true)
+    public UsuarioResponse getById(Long id) {
+        return UsuarioResponse.from(find(id));
     }
 
     @Override
-    public Usuario update(Long id, Usuario usuario) {
-        return usuarioRepository.findById(id)
-                .map(existingUsuario -> {
-                    existingUsuario.setNombre(usuario.getNombre());
-                    existingUsuario.setApellido(usuario.getApellido());
-                    existingUsuario.setTelefono(usuario.getTelefono());
-                    existingUsuario.setEmail(usuario.getEmail());
-                    existingUsuario.setContrasena(passwordEncoder.encode(usuario.getContrasena()));
-                    return usuarioRepository.save(existingUsuario);
-                })
-                .orElseThrow(() -> new RuntimeException("Usuario no encontrado con id: " + id));
+    @Transactional(readOnly = true)
+    public UsuarioResponse getByEmail(String email) {
+        return usuarioRepository.findByEmailIgnoreCase(email)
+                .map(UsuarioResponse::from)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
     }
 
     @Override
-    public void deleteById(Long id) {
-        if (!usuarioRepository.existsById(id)) {
-            throw new RuntimeException("Usuario no encontrado con id: " + id);
+    public UsuarioResponse register(RegisterRequest request) {
+        String email = request.email().trim().toLowerCase();
+        if (usuarioRepository.existsByEmailIgnoreCase(email)) {
+            throw new BusinessException("Ya existe una cuenta registrada con ese correo");
         }
-        usuarioRepository.deleteById(id);
-    }
-
-    @Override
-    public Usuario findByEmail(String email) {
-        return usuarioRepository.findByEmail(email).orElse(null);
-    }
-
-    @Override
-    public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
-        Usuario usuario = usuarioRepository.findByEmail(email)
-                .orElseThrow(() -> new UsernameNotFoundException("Usuario no encontrado"));
-
-        return new org.springframework.security.core.userdetails.User(
-                usuario.getEmail(),
-                usuario.getContrasena(),
-                usuario.isHabilitado(),
-                true, true, true,
-                List.of()
+        Usuario usuario = new Usuario(
+                request.nombre().trim(),
+                request.apellido().trim(),
+                request.telefono().trim(),
+                email,
+                passwordEncoder.encode(request.contrasena())
         );
+        // El rol nunca se toma del cliente: todo registro publico es CLIENTE.
+        usuario.setRol(Rol.CLIENTE);
+        return UsuarioResponse.from(usuarioRepository.save(usuario));
+    }
+
+    @Override
+    public UsuarioResponse setHabilitado(Long id, boolean habilitado, String emailSolicitante) {
+        Usuario usuario = find(id);
+        protegerCuenta(usuario, emailSolicitante);
+        usuario.setHabilitado(habilitado);
+        return UsuarioResponse.from(usuario);
+    }
+
+    @Override
+    public void deleteById(Long id, String emailSolicitante) {
+        Usuario usuario = find(id);
+        protegerCuenta(usuario, emailSolicitante);
+        usuarioRepository.delete(usuario);
+    }
+
+    /** Un administrador no puede modificarse a si mismo ni a otros administradores desde la API. */
+    private void protegerCuenta(Usuario objetivo, String emailSolicitante) {
+        if (objetivo.getEmail().equalsIgnoreCase(emailSolicitante)) {
+            throw new BusinessException("No puede modificar o eliminar su propia cuenta");
+        }
+        if (objetivo.getRol() == Rol.ADMIN) {
+            throw new BusinessException("Las cuentas de administrador no pueden modificarse desde la API");
+        }
+    }
+
+    private Usuario find(Long id) {
+        return usuarioRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado con id " + id));
     }
 }

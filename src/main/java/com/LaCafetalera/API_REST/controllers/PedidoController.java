@@ -1,92 +1,67 @@
 package com.LaCafetalera.API_REST.controllers;
 
-import com.LaCafetalera.API_REST.DTO.PedidoDTO;
-import com.LaCafetalera.API_REST.models.Pedido;
-import com.LaCafetalera.API_REST.models.Usuario;
-import com.LaCafetalera.API_REST.services.IUsuarioService;
-import com.LaCafetalera.API_REST.services.PedidoService;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.LaCafetalera.API_REST.DTO.PedidoRequest;
+import com.LaCafetalera.API_REST.DTO.PedidoResponse;
+import com.LaCafetalera.API_REST.services.IPedidoService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+@Tag(name = "Pedidos")
 @RestController
 @RequestMapping("/pedidos")
 public class PedidoController {
 
-    @Autowired
-    private PedidoService pedidoService;
+    private final IPedidoService pedidoService;
 
-
-    @GetMapping
-    public ResponseEntity<List<Pedido>> getAll() {
-        return ResponseEntity.ok(pedidoService.getAll());
+    public PedidoController(IPedidoService pedidoService) {
+        this.pedidoService = pedidoService;
     }
 
-
-    @GetMapping("/{id}")
-    public ResponseEntity<Pedido> getById(@PathVariable Long id) {
-        return pedidoService.getById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
-    }
-
-
-    @Autowired
-    private IUsuarioService usuarioService; // Necesitas agregar esta inyección
-
+    @Operation(summary = "Crear un pedido con sus productos (usuario autenticado)")
     @PostMapping
-    public ResponseEntity<Pedido> create(Authentication authentication) {
-        // El email viene del token JWT
-        String email = authentication.getName();
-
-        // Buscar usuario por email
-        Usuario usuario = usuarioService.findByEmail(email);
-        if (usuario == null) {
-            throw new RuntimeException("Usuario no encontrado con email: " + email);
-        }
-
-        // Crear el pedido vacío vinculado al usuario autenticado
-        Pedido pedido = new Pedido(usuario);
-        Pedido nuevoPedido = pedidoService.save(pedido);
-
-        return ResponseEntity.ok(nuevoPedido);
+    public ResponseEntity<PedidoResponse> create(Authentication authentication,
+                                                 @Valid @RequestBody PedidoRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(pedidoService.create(authentication.getName(), request));
     }
 
-
-
-    @PutMapping("/{id}")
-    public ResponseEntity<Pedido> update(@PathVariable Long id, @RequestBody PedidoDTO pedidoDTO) {
-        try {
-            // Buscar pedido existente
-            Pedido pedidoExistente = pedidoService.getById(id)
-                    .orElseThrow(() -> new RuntimeException("Pedido no encontrado"));
-
-            // Buscar nuevo usuario
-            Usuario usuario = usuarioService.getById(pedidoDTO.getIdUsuario())
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-
-            // Actualizar usuario del pedido
-            pedidoExistente.setUsuario(usuario);
-            // La fecha y total se mantienen igual
-
-            Pedido actualizado = pedidoService.save(pedidoExistente);
-            return ResponseEntity.ok(actualizado);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+    @Operation(summary = "Pedidos del usuario autenticado")
+    @GetMapping("/mis-pedidos")
+    public List<PedidoResponse> mine(Authentication authentication) {
+        return pedidoService.getByCliente(authentication.getName());
     }
 
+    @Operation(summary = "Detalle de un pedido (propio, o cualquiera si es ADMIN)")
+    @GetMapping("/{id}")
+    public PedidoResponse getById(@PathVariable Long id, Authentication authentication) {
+        return pedidoService.getById(id, authentication.getName(), isAdmin(authentication));
+    }
 
+    @Operation(summary = "Listar todos los pedidos (ADMIN)")
+    @PreAuthorize("hasRole('ADMIN')")
+    @GetMapping
+    public List<PedidoResponse> getAll() {
+        return pedidoService.getAll();
+    }
+
+    @Operation(summary = "Cancelar un pedido y devolver stock (ADMIN)")
+    @PreAuthorize("hasRole('ADMIN')")
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
-        try {
-            pedidoService.deleteById(id);
-            return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+        pedidoService.deleteById(id);
+        return ResponseEntity.noContent().build();
+    }
+
+    private boolean isAdmin(Authentication authentication) {
+        return authentication.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 }

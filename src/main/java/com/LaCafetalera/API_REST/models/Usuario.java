@@ -1,9 +1,6 @@
 package com.LaCafetalera.API_REST.models;
 
-import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
-import jakarta.validation.constraints.Email;
-import jakarta.validation.constraints.NotBlank;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -11,109 +8,74 @@ import java.util.List;
 @Entity
 @Table(name = "usuario")
 public class Usuario {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long idUsuario;  // mejor usar snake_case para BD
+    private Long idUsuario;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 80)
     private String nombre;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 80)
     private String apellido;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 20)
     private String telefono;
 
-    @Column(unique = true, nullable = false)
-    @Email
-    @NotBlank(message = "el correo no debe de estar vacio")
+    @Column(unique = true, nullable = false, length = 120)
     private String email;
 
     @Column(nullable = false)
     private String contrasena;
-/////////////////////////////////////////////////////////
+
     @Column(nullable = false)
     private boolean habilitado = true;
 
+    /**
+     * Columna nullable para que bases de datos existentes puedan migrar con ddl-auto=update.
+     * Un valor nulo se interpreta como CLIENTE.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private Rol rol = Rol.CLIENTE;
 
-
-    /// relacion
-    @OneToMany(mappedBy = "usuario", cascade =CascadeType.ALL ,orphanRemoval = true)
-    @JsonManagedReference
+    @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<Pedido> pedidoList = new ArrayList<>();
 
-
-    /// Constructor
-    public Usuario() {}
-
-
-
-    public Usuario(String nombre, String apellido, String telefono, String email, String contrasena){
-        this.nombre=nombre;
-        this.apellido=apellido;
-        this.telefono=telefono;
-        this.email=email;
-        this.contrasena=contrasena;
+    public Usuario() {
     }
 
-
-
-    /// getters y setters
-    public String getApellido() {
-        return apellido;
-    }
-
-    public void setApellido(String apellido) {
+    public Usuario(String nombre, String apellido, String telefono, String email, String contrasena) {
+        this.nombre = nombre;
         this.apellido = apellido;
-    }
-
-    public String getContrasena() {
-        return contrasena;
-    }
-
-    public void setContrasena(String contrasena) {
+        this.telefono = telefono;
+        this.email = email;
         this.contrasena = contrasena;
     }
 
-    public String getEmail() {
-        return email;
-    }
+    public Long getIdUsuario() { return idUsuario; }
+    public void setIdUsuario(Long idUsuario) { this.idUsuario = idUsuario; }
 
-    public void setEmail(String email) {
-        this.email = email;
-    }
+    public String getNombre() { return nombre; }
+    public void setNombre(String nombre) { this.nombre = nombre; }
 
-    public Long getIdUsuario() {
-        return idUsuario;
-    }
+    public String getApellido() { return apellido; }
+    public void setApellido(String apellido) { this.apellido = apellido; }
 
-    public void setIdUsuario(Long idUsuario) {
-        this.idUsuario = idUsuario;
-    }
+    public String getTelefono() { return telefono; }
+    public void setTelefono(String telefono) { this.telefono = telefono; }
 
-    public String getNombre() {
-        return nombre;
-    }
+    public String getEmail() { return email; }
+    public void setEmail(String email) { this.email = email; }
 
-    public void setNombre(String nombre) {
-        this.nombre = nombre;
-    }
+    public String getContrasena() { return contrasena; }
+    public void setContrasena(String contrasena) { this.contrasena = contrasena; }
 
-    public String getTelefono() {
-        return telefono;
-    }
+    public boolean isHabilitado() { return habilitado; }
+    public void setHabilitado(boolean habilitado) { this.habilitado = habilitado; }
 
-    public void setTelefono(String telefono) {
-        this.telefono = telefono;
-    }
+    public Rol getRol() { return rol == null ? Rol.CLIENTE : rol; }
+    public void setRol(Rol rol) { this.rol = rol; }
 
-    ///   ///////////////////////////////////////////////////////
-
-    public boolean isHabilitado() {
-        return habilitado;
-    }
-
-    public void setHabilitado(boolean habilitado) {
-        this.habilitado = habilitado;
-    }
+    public List<Pedido> getPedidoList() { return pedidoList; }
 }

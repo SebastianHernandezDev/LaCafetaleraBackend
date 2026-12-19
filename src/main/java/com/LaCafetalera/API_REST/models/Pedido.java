@@ -1,7 +1,5 @@
 package com.LaCafetalera.API_REST.models;
 
-import com.fasterxml.jackson.annotation.JsonBackReference;
-import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.*;
 
 import java.util.ArrayList;
@@ -17,9 +15,8 @@ public class Pedido {
     @Column(name = "id_pedido")
     private Long id;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "idUsuario", nullable = false)
-    @JsonBackReference
     private Usuario usuario;
 
     @Column(nullable = false)
@@ -30,11 +27,10 @@ public class Pedido {
     private Long total = 0L;
 
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
-   @JsonManagedReference
     private List<DetallePedido> detallePedidoList = new ArrayList<>();
 
-    // Constructores
-    public Pedido() {}
+    public Pedido() {
+    }
 
     public Pedido(Usuario usuario) {
         this.usuario = usuario;
@@ -48,15 +44,22 @@ public class Pedido {
         }
     }
 
-    // Getters y setters
+    public void agregarDetalle(DetallePedido detalle) {
+        detalle.setPedido(this);
+        this.detallePedidoList.add(detalle);
+        this.total = this.detallePedidoList.stream().mapToLong(DetallePedido::getSubtotal).sum();
+    }
+
     public Long getId() { return id; }
+
     public Usuario getUsuario() { return usuario; }
     public void setUsuario(Usuario usuario) { this.usuario = usuario; }
+
     public Date getFechaPedido() { return fechaPedido; }
     public void setFechaPedido(Date fechaPedido) { this.fechaPedido = fechaPedido; }
+
     public Long getTotal() { return total; }
     public void setTotal(Long total) { this.total = total; }
-    public List<DetallePedido> getDetallePedidoList() { return detallePedidoList; }
-    public void setDetallePedidoList(List<DetallePedido> detallePedidoList) { this.detallePedidoList = detallePedidoList; }
-}
 
+    public List<DetallePedido> getDetallePedidoList() { return detallePedidoList; }
+}

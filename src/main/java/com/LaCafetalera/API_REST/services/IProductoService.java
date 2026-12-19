@@ -1,14 +1,14 @@
 package com.LaCafetalera.API_REST.services;
 
-import com.LaCafetalera.API_REST.models.Producto;
+import com.LaCafetalera.API_REST.DTO.ProductoRequest;
+import com.LaCafetalera.API_REST.DTO.ProductoResponse;
 
 import java.util.List;
-import java.util.Optional;
 
 public interface IProductoService {
-    List<Producto> getAll();
-    Optional<Producto> getById(Long id);
-    Producto save(Producto producto);
-    Producto update(Long id, Producto producto);
+    List<ProductoResponse> getAll();
+    ProductoResponse getById(Long id);
+    ProductoResponse create(ProductoRequest request);
+    ProductoResponse update(Long id, ProductoRequest request);
     void deleteById(Long id);
 }

@@ -1,70 +1,111 @@
 package com.LaCafetalera.API_REST.services;
 
+import com.LaCafetalera.API_REST.DTO.ItemPedidoRequest;
+import com.LaCafetalera.API_REST.DTO.PedidoRequest;
+import com.LaCafetalera.API_REST.DTO.PedidoResponse;
+import com.LaCafetalera.API_REST.exceptions.BusinessException;
+import com.LaCafetalera.API_REST.exceptions.ResourceNotFoundException;
 import com.LaCafetalera.API_REST.models.DetallePedido;
 import com.LaCafetalera.API_REST.models.Pedido;
+import com.LaCafetalera.API_REST.models.Producto;
+import com.LaCafetalera.API_REST.models.Usuario;
 import com.LaCafetalera.API_REST.repositories.IPedidoRepository;
-import org.springframework.beans.factory.annotation.Autowired;
+import com.LaCafetalera.API_REST.repositories.IProductoRepository;
+import com.LaCafetalera.API_REST.repositories.IUsuarioRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 
 @Service
 @Transactional
 public class PedidoService implements IPedidoService {
 
-    @Autowired
-    private IPedidoRepository pedidoRepository;
+    private final IPedidoRepository pedidoRepository;
+    private final IProductoRepository productoRepository;
+    private final IUsuarioRepository usuarioRepository;
 
-    @Transactional(readOnly = true)
-    public List<Pedido> getAll() {
-        return pedidoRepository.findAll();
+    public PedidoService(IPedidoRepository pedidoRepository,
+                         IProductoRepository productoRepository,
+                         IUsuarioRepository usuarioRepository) {
+        this.pedidoRepository = pedidoRepository;
+        this.productoRepository = productoRepository;
+        this.usuarioRepository = usuarioRepository;
     }
 
-    @Transactional(readOnly = true)
-    public Optional<Pedido> getById(Long id) {
-        return pedidoRepository.findById(id);
-    }
+    /**
+     * Crea el pedido completo en una sola transaccion: valida existencia y stock de cada producto,
+     * descuenta inventario y calcula subtotales y total en el servidor con el precio vigente.
+     * Si cualquier linea falla, no se persiste nada.
+     */
+    @Override
+    public PedidoResponse create(String emailCliente, PedidoRequest request) {
+        Usuario usuario = usuarioRepository.findByEmailIgnoreCase(emailCliente)
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado"));
 
-    public Pedido save(Pedido pedido) {
-        actualizarTotal(pedido);
-        return pedidoRepository.save(pedido);
-    }
-
-    public Pedido update(Long id, Pedido pedido) {
-        return pedidoRepository.findById(id)
-                .map(existingPedido -> {
-                    existingPedido.setUsuario(pedido.getUsuario());
-                    existingPedido.setFechaPedido(pedido.getFechaPedido());
-                    existingPedido.setDetallePedidoList(pedido.getDetallePedidoList());
-
-                    // Actualiza el total automáticamente
-                    actualizarTotal(existingPedido);
-
-                    return pedidoRepository.save(existingPedido);
-                })
-                .orElseThrow(() -> new RuntimeException("Pedido no encontrado con id: " + id));
-    }
-
-    public void deleteById(Long id) {
-        if (!pedidoRepository.existsById(id)) {
-            throw new RuntimeException("Pedido no encontrado con id: " + id);
+        // Agrupa lineas repetidas del mismo producto.
+        Map<Long, Integer> cantidades = new LinkedHashMap<>();
+        for (ItemPedidoRequest item : request.items()) {
+            cantidades.merge(item.idProducto(), item.cantidad(), Integer::sum);
         }
-        pedidoRepository.deleteById(id);
+
+        Pedido pedido = new Pedido(usuario);
+        cantidades.forEach((idProducto, cantidad) -> {
+            Producto producto = productoRepository.findActivoParaActualizar(idProducto)
+                    .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado con id " + idProducto));
+            if (producto.getStock() < cantidad) {
+                throw new BusinessException("Stock insuficiente para '" + producto.getNombre()
+                        + "'. Disponible: " + producto.getStock());
+            }
+            producto.setStock(producto.getStock() - cantidad);
+            pedido.agregarDetalle(new DetallePedido(producto, cantidad));
+        });
+
+        return PedidoResponse.from(pedidoRepository.save(pedido));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<PedidoResponse> getByCliente(String emailCliente) {
+        return pedidoRepository.findByUsuarioEmailOrderByFechaPedidoDesc(emailCliente).stream()
+                .map(PedidoResponse::from)
+                .toList();
+    }
 
-    private void actualizarTotal(Pedido pedido) {
-        long total = 0L;
-        if (pedido.getDetallePedidoList() != null) {
-            for (DetallePedido detalle : pedido.getDetallePedidoList()) {
-                if (detalle.getProducto() != null) {
-                    detalle.setSubtotal(detalle.getProducto().getPrecioUnitario() * detalle.getCantidad());
-                    total += detalle.getSubtotal();
-                }
+    @Override
+    @Transactional(readOnly = true)
+    public List<PedidoResponse> getAll() {
+        return pedidoRepository.findAllByOrderByFechaPedidoDesc().stream()
+                .map(PedidoResponse::from)
+                .toList();
+    }
+
+    /**
+     * Un cliente solo puede consultar sus propios pedidos. Para pedidos ajenos se responde 404
+     * (y no 403) para no revelar la existencia de identificadores de otros usuarios.
+     */
+    @Override
+    @Transactional(readOnly = true)
+    public PedidoResponse getById(Long id, String emailSolicitante, boolean esAdmin) {
+        Pedido pedido = pedidoRepository.findWithDetallesById(id)
+                .filter(p -> esAdmin || p.getUsuario().getEmail().equalsIgnoreCase(emailSolicitante))
+                .orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado con id " + id));
+        return PedidoResponse.from(pedido);
+    }
+
+    /** Cancela un pedido y devuelve las unidades al inventario. */
+    @Override
+    public void deleteById(Long id) {
+        Pedido pedido = pedidoRepository.findWithDetallesById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado con id " + id));
+        for (DetallePedido detalle : pedido.getDetallePedidoList()) {
+            Producto producto = detalle.getProducto();
+            if (producto != null && !producto.isEliminado()) {
+                producto.setStock(producto.getStock() + detalle.getCantidad());
             }
         }
-        pedido.setTotal(total);
+        pedidoRepository.delete(pedido);
     }
 }

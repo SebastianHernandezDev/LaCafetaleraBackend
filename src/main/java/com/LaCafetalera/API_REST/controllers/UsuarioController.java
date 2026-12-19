@@ -1,109 +1,54 @@
 package com.LaCafetalera.API_REST.controllers;
 
-import com.LaCafetalera.API_REST.DTO.LoginRequest;
-import com.LaCafetalera.API_REST.DTO.UsuarioDTO;
-import com.LaCafetalera.API_REST.models.Usuario;
+import com.LaCafetalera.API_REST.DTO.UsuarioResponse;
 import com.LaCafetalera.API_REST.services.IUsuarioService;
-import com.LaCafetalera.API_REST.services.JwtService;
-import com.LaCafetalera.API_REST.services.UsuarioService;
-import org.springframework.beans.factory.annotation.Autowired;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+/**
+ * Administracion de usuarios. Todas las rutas requieren rol ADMIN (ver SecurityConfig).
+ * Las respuestas nunca incluyen el hash de la contrasena.
+ */
+@Tag(name = "Usuarios (ADMIN)")
 @RestController
 @RequestMapping("/usuarios")
 public class UsuarioController {
 
-    @Autowired
-    private IUsuarioService usuarioService;
+    private final IUsuarioService usuarioService;
 
-    @Autowired
-    private UsuarioService usuarioDetailsService;
+    public UsuarioController(IUsuarioService usuarioService) {
+        this.usuarioService = usuarioService;
+    }
 
-    @Autowired // Añade esta línea
-    private JwtService jwtService; // Añade esta línea
-
-    @Autowired
-    private BCryptPasswordEncoder passwordEncoder;
-
-
+    @Operation(summary = "Listar usuarios")
     @GetMapping
-    public ResponseEntity<List<Usuario>> getAll() {
-        List<Usuario> usuarios = usuarioService.getAll();
-        return ResponseEntity.ok(usuarios);
+    public List<UsuarioResponse> getAll() {
+        return usuarioService.getAll();
     }
 
-
+    @Operation(summary = "Obtener un usuario")
     @GetMapping("/{id}")
-    public ResponseEntity<Usuario> getById(@PathVariable Long id) {
-        return usuarioService.getById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+    public UsuarioResponse getById(@PathVariable Long id) {
+        return usuarioService.getById(id);
     }
 
-
-    @PostMapping
-    public ResponseEntity<Usuario> save(@RequestBody UsuarioDTO usuarioDTO) {
-        // Convertir DTO a entidad
-        Usuario usuario = new Usuario(
-                usuarioDTO.getNombre(),
-                usuarioDTO.getApellido(),
-                usuarioDTO.getTelefono(),
-                usuarioDTO.getEmail(),
-                usuarioDTO.getContrasena()
-        );
-        Usuario nuevoUsuario = usuarioService.save(usuario);
-        return ResponseEntity.ok(nuevoUsuario);
+    @Operation(summary = "Habilitar o deshabilitar un cliente")
+    @PatchMapping("/{id}/estado")
+    public UsuarioResponse setEstado(@PathVariable Long id,
+                                     @RequestParam boolean habilitado,
+                                     Authentication authentication) {
+        return usuarioService.setHabilitado(id, habilitado, authentication.getName());
     }
 
-    @PutMapping("/{id}")
-    public ResponseEntity<Usuario> update(@PathVariable Long id, @RequestBody UsuarioDTO usuarioDTO) {
-        try {
-            // Buscar el usuario existente
-            Usuario usuarioExistente = usuarioService.getById(id)
-                    .orElseThrow(() -> new RuntimeException("Usuario no encontrado"));
-
-            // Actualizar campos desde el DTO
-            usuarioExistente.setNombre(usuarioDTO.getNombre());
-            usuarioExistente.setApellido(usuarioDTO.getApellido());
-            usuarioExistente.setTelefono(usuarioDTO.getTelefono());
-            usuarioExistente.setEmail(usuarioDTO.getEmail());
-            usuarioExistente.setContrasena(usuarioDTO.getContrasena());
-
-            Usuario actualizado = usuarioService.save(usuarioExistente);
-            return ResponseEntity.ok(actualizado);
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
-    }
-
-
+    @Operation(summary = "Eliminar un cliente")
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> deleteById(@PathVariable Long id) {
-        try {
-            usuarioService.deleteById(id);
-            return ResponseEntity.noContent().build();
-        } catch (RuntimeException e) {
-            return ResponseEntity.notFound().build();
-        }
+    public ResponseEntity<Void> delete(@PathVariable Long id, Authentication authentication) {
+        usuarioService.deleteById(id, authentication.getName());
+        return ResponseEntity.noContent().build();
     }
-
-
-    @PostMapping("/login")
-    public ResponseEntity<String> login(@RequestBody LoginRequest loginRequest) {
-        Usuario usuario = usuarioService.findByEmail(loginRequest.getEmail());
-
-        if (usuario != null && passwordEncoder.matches(loginRequest.getPassword(), usuario.getContrasena())) {
-            UserDetails userDetails = usuarioDetailsService.loadUserByUsername(usuario.getEmail());
-            String token = jwtService.generateToken(userDetails);
-            return ResponseEntity.ok(token);
-        } else {
-            return ResponseEntity.status(401).body("Credenciales inválidas");
-        }
-    }
-
 }
