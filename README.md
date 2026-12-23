@@ -11,7 +11,7 @@
 ![Docker](https://img.shields.io/badge/Docker-multi--stage-2496ED?logo=docker&logoColor=white)
 ![CI](https://github.com/SebastianHernandezDev/LaCafetaleraBackend/actions/workflows/ci.yml/badge.svg)
 
-[Demo](#demo) | [Frontend](https://github.com/SebastianHernandezDev/LaCafetalera) | [API](#referencia-de-la-api) | [Ejecucion local](#ejecucion-local) | [Despliegue](#despliegue-gratuito)
+[Demo](https://lacafetalera.vercel.app) | [Swagger](https://lacafetalera-api.onrender.com/swagger-ui.html) | [Frontend](https://github.com/SebastianHernandezDev/LaCafetalera) | [API](#referencia-de-la-api) | [Ejecucion local](#ejecucion-local) | [Despliegue](#despliegue-gratuito)
 
 </div>
 
@@ -34,7 +34,7 @@
 13. [Estructura del proyecto](#estructura-del-proyecto)
 14. [Decisiones tecnicas](#decisiones-tecnicas)
 15. [Trabajo futuro](#trabajo-futuro)
-16. [Autor](#autor)
+16. [Equipo y metodologia](#equipo-y-metodologia)
 
 ---
 
@@ -55,12 +55,11 @@ El sistema esta dividido en dos repositorios:
 
 | Recurso | URL |
 |---|---|
-| Aplicacion web | `https://<su-proyecto>.vercel.app` |
-| API | `https://lacafetalera-api.onrender.com` |
-| Documentacion interactiva (Swagger UI) | `https://lacafetalera-api.onrender.com/swagger-ui.html` |
-| Health check | `https://lacafetalera-api.onrender.com/actuator/health` |
+| Aplicacion web | [https://lacafetalera.vercel.app](https://lacafetalera.vercel.app) |
+| API | [https://lacafetalera-api.onrender.com](https://lacafetalera-api.onrender.com) |
+| Documentacion interactiva (Swagger UI) | [https://lacafetalera-api.onrender.com/swagger-ui.html](https://lacafetalera-api.onrender.com/swagger-ui.html) |
+| Health check | [https://lacafetalera-api.onrender.com/actuator/health](https://lacafetalera-api.onrender.com/actuator/health) |
 
-Reemplace las URL anteriores por las de su despliegue.
 
 **Cuentas de demostracion** (se crean automaticamente al iniciar la API):
 
@@ -597,8 +596,16 @@ LaCafetaleraBackend/
 
 ---
 
-## Autor
+## Equipo y metodologia
 
-**Sebastian Hernandez** - Desarrollador de software
+La Cafetalera se construyo en equipo durante el bootcamp Full Stack Java de Generation, con metodologia **Scrum**: trabajo en sprints, tablero de tareas, reuniones de seguimiento y revisiones al cierre de cada iteracion. El codigo se integro con Git y GitHub mediante ramas y fusiones.
 
-GitHub: [SebastianHernandezDev](https://github.com/SebastianHernandezDev)
+| Integrante | GitHub |
+|---|---|
+| Sebastian Hernandez | [SebastianHernandezDev](https://github.com/SebastianHernandezDev) |
+| Miguel Simbaqueba | [Ukpercival](https://github.com/Ukpercival) |
+| Paula Ramos | [PaulaRamosof](https://github.com/PaulaRamosof) |
+| Natalia Guzman | [NatGuzB](https://github.com/NatGuzB) |
+| Juan Gonzalez | [Juan011599](https://github.com/Juan011599) |
+
+Despues del bootcamp, Sebastian Hernandez reestructuro el proyecto para dejarlo listo como demo publica: seguridad JWT con roles, compra transaccional con control de stock, pruebas de integracion, Docker, CI con GitHub Actions y despliegue gratuito en Render y Vercel.
